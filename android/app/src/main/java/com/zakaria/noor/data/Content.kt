@@ -80,6 +80,7 @@ class Content(private val assets: AssetManager) {
         private fun l3(en: String, fr: String, ar: String): L3 = mapOf("en" to en, "fr" to fr, "ar" to ar)
         /** Replaces iOS texts that name features Android does not have. */
         private val androidTexts = mapOf(
+            "net.offline" to l3("No internet connection. Check it and try again.", "Pas de connexion internet. Vérifiez-la et réessayez.", "لا يوجد اتصال بالإنترنت. تحقق منه وحاول مجددًا."),
             "settings.liveActivityFooter" to l3("Shows the next prayer (suhoor and iftar in Ramadan) as a quiet notification that counts down.",
                 "Affiche la prochaine prière (suhur et iftar pendant le Ramadan) dans une notification discrète avec compte à rebours.",
                 "يعرض الصلاة القادمة (والسحور والإفطار في رمضان) في إشعار هادئ مع عدّ تنازلي."),

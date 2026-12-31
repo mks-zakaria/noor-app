@@ -23,6 +23,7 @@ import com.zakaria.noor.core.PrayerService
 import com.zakaria.noor.data.*
 import com.zakaria.noor.notify.Alarms
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -115,6 +116,22 @@ class PlayThroughTest {
     }
     @Suppress("DEPRECATION") private fun back() { instrumentation.runOnMainSync { front?.onBackPressed() }; SystemClock.sleep(400) }
     private fun launch() { device.executeShellCommand("am start --activity-clear-task -n ${app.packageName}/${MainActivity::class.java.name}") }
+
+    /** Xiaomi phones do not let a test grant permissions: then the person holding the phone must tap Allow. */
+    private fun allowNotifications() {
+        if (Alarms.canNotify(app)) return
+        runCatching { instrumentation.uiAutomation.grantRuntimePermission(app.packageName, android.Manifest.permission.POST_NOTIFICATIONS) }
+        if (Alarms.canNotify(app)) return
+        step("TAP ALLOW: notifications"); instrumentation.runOnMainSync { front!!.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 9) }
+        waitFor("notifications allowed by hand", 90_000) { Alarms.canNotify(app) }
+    }
+    /** Distinct colours in the upper half of the screen: an empty map has only a few. */
+    private fun colours(): Int {
+        val b = instrumentation.uiAutomation.takeScreenshot().copy(android.graphics.Bitmap.Config.ARGB_8888, false); val seen = HashSet<Int>()
+        for (y in b.height / 5 until b.height / 2 step 6) for (x in 0 until b.width step 6) seen += b.getPixel(x, y)
+        return seen.size
+    }
+    private fun online() = app.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null
 
     private fun watchFront() {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
@@ -287,10 +304,10 @@ class PlayThroughTest {
         SystemClock.sleep(1500); png.copyTo(File(app.filesDir, "shot%02d-card.png".format(++shots)), true); shot("chooser"); step("picture card 1080 x 1350")
         launch(); text(t("home.nextPrayer"))
 
-        tab("tab.qibla"); scrollTo(By.text(t("qibla.showMap"))).tap(); text(t("qibla.mapHint")); SystemClock.sleep(7000); shot("map")
+        tab("tab.qibla"); scrollTo(By.text(t("qibla.showMap"))).tap(); text(t("qibla.mapHint")); waitFor("streets on the map", 30_000) { colours() > 40 }; SystemClock.sleep(1500); shot("map")
         text(t("qibla.mapRoute")).tap(); SystemClock.sleep(4000); shot("map-route"); back(); step("map")
 
-        if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(app.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        allowNotifications()
         val manager = app.getSystemService(NotificationManager::class.java); manager.cancelAll()
         instrumentation.runOnMainSync { s.settings = s.settings.copy(countdown = true); com.zakaria.noor.notify.Ticker.refresh(app) }
         waitFor("countdown notification") { manager.activeNotifications.any { it.notification.extras.getBoolean("android.chronometerCountDown") && it.isOngoing } }
@@ -320,6 +337,45 @@ class PlayThroughTest {
     @OptIn(androidx.glance.ExperimentalGlanceApi::class)
     private suspend fun androidx.glance.appwidget.GlanceAppWidget.composeAt(w: Int, h: Int): android.widget.RemoteViews = compose(app, size = androidx.compose.ui.unit.DpSize(w.dp, h.dp))
 
+    /** Needs the internet to be off. */
+    @Test fun offline() {
+        watchFront(); assertFalse("turn the internet off first", online())
+        instrumentation.runOnMainSync { s.settings = Settings(language = "en", theme = "light"); s.place = Place(33.5731, -7.5898, "Casablanca", "MA"); s.usage = Usage(celebrated = LocalDate.now().toString()) }
+        launch(); tab("tab.qibla"); scrollTo(By.text(t("qibla.showMap"))).tap(); find(By.text(t("net.offline")), 30_000); text(t("common.retry")); shot("map-offline"); step("map says there is no internet"); back()
+        tab("tab.quran"); text("Al-Fatihah").tap(); desc("Play").tap(); SystemClock.sleep(700); shot("play-offline"); find(By.desc("Play"), 1_000); step("recitation gives up cleanly"); back()
+        if (Build.HARDWARE == "ranchu") {                                   // on the emulator the test may switch the internet back on
+            tab("tab.qibla"); scrollTo(By.text(t("qibla.showMap"))).tap(); find(By.text(t("net.offline")), 30_000)
+            device.executeShellCommand("svc wifi enable"); device.executeShellCommand("svc data enable")
+            waitFor("the map comes by itself", 40_000) { colours() > 40 && !device.hasObject(By.text(t("net.offline"))) }; shot("map-back"); step("map loads when the internet returns")
+        }
+        step("OFFLINE PASSED")
+    }
+
+    /** What only a real phone shows. Its owner taps Allow for the location. Needs the internet. */
+    @Test fun realPhone() {
+        watchFront(); assertTrue("turn the internet on first", online())
+        instrumentation.runOnMainSync { s.settings = Settings(language = "en", theme = "light"); s.place = null; s.usage = Usage(celebrated = LocalDate.now().toString()) }
+        launch()
+        if (!Locator.allowed(app)) { text(t("common.continue")).tap(); step("TAP ALLOW: location") }
+        waitFor("position and town", 120_000) { !s.place?.name.isNullOrEmpty() }
+        step("town ${s.place!!.name}, method ${s.settings.method}"); text(t("home.nextPrayer")); shot("real-home")
+
+        tab("tab.quran"); text("Al-Fatihah").tap(); desc("Play").tap(); find(By.desc("Pause"), 40_000)
+        val audio = app.getSystemService(android.media.AudioManager::class.java)
+        waitFor("sound is playing") { audio.isMusicActive }; SystemClock.sleep(4000); assertTrue("still playing", audio.isMusicActive); shot("play")
+        desc("Pause").tap(); waitFor("paused") { !audio.isMusicActive }; step("recitation plays and pauses"); back()
+
+        val sensors = app.getSystemService(android.hardware.SensorManager::class.java); var events = 0; var accuracy = -9
+        val listener = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(e: android.hardware.SensorEvent) { events++ }
+            override fun onAccuracyChanged(x: android.hardware.Sensor?, a: Int) { accuracy = a }
+        }
+        sensors.registerListener(listener, sensors.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR), android.hardware.SensorManager.SENSOR_DELAY_UI)
+        SystemClock.sleep(3000); sensors.unregisterListener(listener)
+        tab("tab.qibla"); shot("real-qibla"); step("compass: $events readings in 3 s, accuracy $accuracy of 3"); assertTrue("compass readings", events > 10)
+        step("REAL PHONE PASSED")
+    }
+
     /** A real alarm while the app is in the background. Allowing exact alarms is a user choice; run it with and without. */
     @Test fun adhanRings() {
         watchFront()
@@ -328,7 +384,7 @@ class PlayThroughTest {
         launch(); text(t("home.nextPrayer"))
         val times = PrayerService.times(s.config!!, LocalDate.now())!!
         // ---- A real adhan alarm, with the app closed ----
-        if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(app.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        allowNotifications()
         val manager = app.getSystemService(NotificationManager::class.java); manager.cancelAll()
         val at = Instant.now().plusSeconds(70)
         val shift = Duration.between(times.getValue(Prayer.Dhuhr), at).toMinutes().toInt()

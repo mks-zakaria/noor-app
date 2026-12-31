@@ -54,30 +54,51 @@ fun QiblaMapScreen() {
     val street = remember(place) { CameraPosition.Builder().target(LatLng(place.lat, place.lng)).zoom(15.5).bearing(bearing).build() }
     val density = context.resources.displayMetrics.density
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var drawn by remember { mutableStateOf(false) }
+    fun load(m: MapLibreMap) {
+        failed = false
+        m.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+            // Only the way to the Kaaba matters here.
+            style.layers.map { it.id }.filter { it.startsWith("boundary") }.forEach { style.removeLayer(it) }
+            val me = Point.fromLngLat(place.lng, place.lat); val kaaba = Point.fromLngLat(KAABA_LNG, KAABA_LAT)
+            style.addSource(GeoJsonSource("path", LineString.fromLngLats(greatCircle(place.lat, place.lng, KAABA_LAT, KAABA_LNG).map { Point.fromLngLat(it.second, it.first) })))
+            style.addLayer(LineLayer("path", "path").withProperties(lineColor("#0E7A5F"), lineWidth(5f), lineCap("round")))
+            style.addSource(GeoJsonSource("ends", MultiPoint.fromLngLats(listOf(me, kaaba))))
+            style.addLayer(CircleLayer("ends", "ends").withProperties(circleColor("#C99A3B"), circleRadius(9f), circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)))
+        }
+    }
     val view = remember {
         MapLibre.getInstance(context)
         MapView(context).apply {
             onCreate(null)
+            addOnDidFailLoadingMapListener { failed = true }
+            addOnDidFinishRenderingMapListener { fully -> if (fully && map?.style != null) drawn = true }
             getMapAsync { m ->
                 m.cameraPosition = street
                 m.uiSettings.setCompassMargins(0, (64 * density).toInt(), (12 * density).toInt(), 0)
-                m.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
-                    // Only the way to the Kaaba matters here.
-                    style.layers.map { it.id }.filter { it.startsWith("boundary") }.forEach { style.removeLayer(it) }
-                    val me = Point.fromLngLat(place.lng, place.lat); val kaaba = Point.fromLngLat(KAABA_LNG, KAABA_LAT)
-                    style.addSource(GeoJsonSource("path", LineString.fromLngLats(greatCircle(place.lat, place.lng, KAABA_LAT, KAABA_LNG).map { Point.fromLngLat(it.second, it.first) })))
-                    style.addLayer(LineLayer("path", "path").withProperties(lineColor("#0E7A5F"), lineWidth(5f), lineCap("round")))
-                    style.addSource(GeoJsonSource("ends", MultiPoint.fromLngLats(listOf(me, kaaba))))
-                    style.addLayer(CircleLayer("ends", "ends").withProperties(circleColor("#C99A3B"), circleRadius(9f), circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)))
-                }
+                load(m)
                 map = m
             }
         }
     }
     DisposableEffect(view) { view.onStart(); view.onResume(); onDispose { view.onPause(); view.onStop(); view.onDestroy() } }
+    // Without internet MapLibre waits and reports nothing, so the connection is watched here until the streets are drawn.
+    LaunchedEffect(drawn) {
+        val net = context.getSystemService(android.net.ConnectivityManager::class.java); var offline = false
+        while (!drawn) {
+            kotlinx.coroutines.delay(1000)
+            if (net.activeNetwork == null) { offline = true; failed = true } else if (offline) { offline = false; map?.let(::load) }
+        }
+        failed = false
+    }
     Box(Modifier.fillMaxSize()) {
         AndroidView({ view }, Modifier.fillMaxSize())
         Box(Modifier.statusBarsPadding().padding(12.dp)) { RoundButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", C.text, nav::back) }
+        if (failed) Column(Modifier.align(Alignment.Center).padding(32.dp).padding(bottom = 120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(t("net.offline"), color = androidx.compose.ui.graphics.Color.Black, textAlign = TextAlign.Center)   // the empty map is always light
+            TextButton({ map?.let(::load) }) { Text(t("common.retry")) }
+        }
         Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), color = C.card.copy(alpha = 0.95f)) {
             Column(Modifier.navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(t("qibla.mapHint"), color = C.text, textAlign = TextAlign.Center)

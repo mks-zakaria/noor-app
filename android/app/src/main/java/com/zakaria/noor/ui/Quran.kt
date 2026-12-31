@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.material.icons.Icons
@@ -216,18 +217,21 @@ private fun Recitation(number: Int) {
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var loading by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
+    val context = LocalContext.current; val offline = t("net.offline")
+    fun say() = android.widget.Toast.makeText(context, offline, android.widget.Toast.LENGTH_LONG).show()
     fun stop() { player?.release(); player = null; loading = false; playing = false }
     DisposableEffect(number) { onDispose { stop() } }
     if (loading) CircularProgressIndicator(Modifier.padding(9.dp).size(24.dp), strokeWidth = 2.dp)
     else RoundButton(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Play") {
         val p = player
-        if (p != null) { if (playing) p.pause() else p.start(); playing = !playing } else {
+        if (p != null) { if (playing) p.pause() else p.start(); playing = !playing }
+        else if (context.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork == null) say() else {
             loading = true
             player = MediaPlayer().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 setOnPreparedListener { loading = false; playing = true; it.start() }
                 setOnCompletionListener { stop() }
-                setOnErrorListener { _, _, _ -> stop(); true }
+                setOnErrorListener { _, _, _ -> stop(); say(); true }
                 runCatching { setDataSource("https://server8.mp3quran.net/afs/%03d.mp3".format(java.util.Locale.ENGLISH, number)); prepareAsync() }.onFailure { stop() }
             }
         }
