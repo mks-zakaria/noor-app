@@ -1,0 +1,10 @@
+<resources>
+    <string name="widget_prayer">مواقيت الصلاة</string>
+    <string name="widget_prayer_desc">الصلاة القادمة ومواقيت اليوم.</string>
+    <string name="widget_ramadan">السحور والإفطار</string>
+    <string name="widget_ramadan_desc">عدّ تنازلي للإفطار والسحور في رمضان، ولرمضان قبل قدومه.</string>
+    <string name="widget_tasbih">المسبحة</string>
+    <string name="widget_tasbih_desc">اضغط للتسبيح.</string>
+    <string name="widget_verse">آيات</string>
+    <string name="widget_verse_desc">آية مبهجة تتبدل خلال اليوم.</string>
+</resources>

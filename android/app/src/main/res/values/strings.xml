@@ -1,0 +1,10 @@
+<resources>
+    <string name="widget_prayer">Prayer Times</string>
+    <string name="widget_prayer_desc">The next prayer and today\'s times.</string>
+    <string name="widget_ramadan">Suhoor &amp; Iftar</string>
+    <string name="widget_ramadan_desc">Counts down to iftar and suhoor in Ramadan, and to Ramadan before it starts.</string>
+    <string name="widget_tasbih">Tasbih</string>
+    <string name="widget_tasbih_desc">Tap to count dhikr.</string>
+    <string name="widget_verse">Verses</string>
+    <string name="widget_verse_desc">A hopeful Quran verse that changes through the day.</string>
+</resources>

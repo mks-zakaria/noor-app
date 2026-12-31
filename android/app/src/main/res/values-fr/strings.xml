@@ -1,0 +1,10 @@
+<resources>
+    <string name="widget_prayer">Heures de prière</string>
+    <string name="widget_prayer_desc">La prochaine prière et les horaires du jour.</string>
+    <string name="widget_ramadan">Suhur et iftar</string>
+    <string name="widget_ramadan_desc">Compte à rebours jusqu\'à l\'iftar et au suhur pendant le Ramadan, et jusqu\'au Ramadan avant qu\'il commence.</string>
+    <string name="widget_tasbih">Tasbih</string>
+    <string name="widget_tasbih_desc">Touchez pour compter le dhikr.</string>
+    <string name="widget_verse">Versets</string>
+    <string name="widget_verse_desc">Un verset d\'espoir qui change au fil de la journée.</string>
+</resources>
