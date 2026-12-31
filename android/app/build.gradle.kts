@@ -1,8 +1,14 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+// Upload key for Google Play. The file and its passwords stay outside this public repo.
+val keystoreFile = file("${System.getProperty("user.home")}/keys/noor-android/keystore.properties")
+val keystore = Properties().apply { if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) } }
 
 android {
     namespace = "com.zakaria.noor"
@@ -15,8 +21,15 @@ android {
         versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    signingConfigs {
+        if (keystoreFile.exists()) create("upload") {
+            storeFile = file(keystore.getProperty("storeFile")); storePassword = keystore.getProperty("storePassword")
+            keyAlias = keystore.getProperty("keyAlias"); keyPassword = keystore.getProperty("keyPassword")
+        }
+    }
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("upload")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

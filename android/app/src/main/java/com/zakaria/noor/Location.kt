@@ -52,10 +52,13 @@ object Locator {
         Alarms.reschedule(app)
     }
 
+    /** The town name comes from Google's service: about 1 km is precise enough for it. */
+    private fun rough(degrees: Double) = Math.round(degrees * 100) / 100.0
+
     @Suppress("DEPRECATION")
     private suspend fun name(app: NoorApp, lat: Double, lng: Double): Place? = withContext(Dispatchers.IO) {
         runCatching {
-            Geocoder(app, Locale.forLanguageTag(app.state.lang)).getFromLocation(lat, lng, 1)?.firstOrNull()?.let {
+            Geocoder(app, Locale.forLanguageTag(app.state.lang)).getFromLocation(rough(lat), rough(lng), 1)?.firstOrNull()?.let {
                 Place(lat, lng, it.locality ?: it.subAdminArea ?: it.adminArea ?: "", it.countryCode ?: "")
             }
         }.getOrNull()

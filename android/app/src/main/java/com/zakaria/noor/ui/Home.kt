@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zakaria.noor.Locator
+import com.zakaria.noor.notify.Alarms
 import com.zakaria.noor.core.DayTimes
 import com.zakaria.noor.core.Hijri
 import com.zakaria.noor.core.Prayer
@@ -72,7 +73,7 @@ fun countdown(d: Duration, lang: String): String {
 
 @Composable
 fun HomeScreen() {
-    val nav = LocalNav.current; val s = state; val lang = s.lang
+    val nav = LocalNav.current; val s = state; val lang = s.lang; val context = androidx.compose.ui.platform.LocalContext.current
     val now = now()
     val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
     val config = s.config
@@ -92,6 +93,12 @@ fun HomeScreen() {
         }
         if (config != null && times != null) {
             item { NextPrayer(config, now) }
+            // Without this permission the adhan can come late, or not until the phone wakes up. Read again at every tick of [now].
+            if (s.settings.notifications && now.toEpochMilli() > 0 && !Alarms.exactAllowed(context)) item {
+                Panel(onClick = { openExactAlarms(context) }) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Default.NotificationsActive, null, tint = C.accent); Text(exactAlarmText(lang), Modifier.weight(1f), color = C.text); Chevron()
+                } }
+            }
             item { RamadanCard(now, onHome = true) }
             item { PrayerList(times, PrayerService.next(config, now)?.first, today) }
         } else { item { LocationCard() }; item { RamadanCard(now, onHome = true) } }

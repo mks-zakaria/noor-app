@@ -104,6 +104,11 @@ class PlayThroughTest {
         }
         return find(by, 500)
     }
+    private fun scrollTop(by: BySelector) {
+        val w = device.displayWidth; val h = device.displayHeight
+        repeat(8) { refresh(); if (device.hasObject(by)) return; drag(Point(w / 2, (h * 0.35).toInt()), Point(w / 2, (h * 0.7).toInt()), 15); SystemClock.sleep(200) }
+        find(by, 500)
+    }
     private fun tab(key: String) {
         waitFor("tab $key") { device.hasObject(By.text(t(key))) }
         device.findObjects(By.text(t(key))).maxBy { it.visibleCenter.y }.tap(); SystemClock.sleep(400)
@@ -177,7 +182,9 @@ class PlayThroughTest {
         for (d in morning.items) {
             repeat(d.count) { i ->
                 val left = d.count - i
-                val o = scrollTo(By.desc("left ${d.id} $left"))
+                val by = By.desc("left ${d.id} $left"); var o = scrollTo(by)
+                // A finished card fades and the next ones slide up: tap only once this one stands still.
+                var y = -1; waitFor("$by still") { o = device.findObject(by); val same = o.visibleBounds.centerY() == y; y = o.visibleBounds.centerY(); same }
                 drag(Point(o.visibleBounds.centerX(), o.visibleBounds.centerY()), Point(o.visibleBounds.centerX(), o.visibleBounds.centerY()), 0)
             }
             waitFor("${d.id} finished") { !device.hasObject(By.descStartsWith("left ${d.id} ")) }
@@ -230,6 +237,22 @@ class PlayThroughTest {
         step("SCREENS PASSED")
     }
 
+    /** Not a check: takes the store pictures (android/store) in the three languages. */
+    @Test fun storePictures() {
+        watchFront()
+        val today = LocalDate.now()
+        for (lang in listOf("en", "fr", "ar")) {
+            instrumentation.runOnMainSync {
+                s.settings = Settings(language = lang, theme = "light"); s.place = Place(33.5731, -7.5898, if (lang == "ar") "الدار البيضاء" else "Casablanca", "MA"); s.usage = Usage(celebrated = today.toString()); s.reading = Reading()
+                var w = Worship(); for (d in 0L..6L) for (p in Prayer.five.take(if (d == 0L) 1 else 5)) w = w.with(today.minusDays(d).toString(), p.key, "onTime"); s.worship = w
+            }
+            launch(); text(t("home.nextPrayer")); shot("store-$lang-1")
+            tab("tab.quran"); text(app.content.surahs[0].title(lang)).tap(); text("1:1"); shot("store-$lang-2"); back()
+            tab("tab.adkar"); shot("store-$lang-3"); tab("tab.qibla"); shot("store-$lang-4"); tab("tab.ibadah"); shot("store-$lang-5"); tab("tab.prayer")
+        }
+        step("PICTURES TAKEN")
+    }
+
     /** What the iOS app has beyond the main screens: felicitation, gliding, picture cards, map, countdown, widgets. */
     @OptIn(androidx.glance.ExperimentalGlanceApi::class)
     @Test fun extras() {
@@ -246,6 +269,11 @@ class PlayThroughTest {
         for (p in Prayer.entries) text(exact.getValue(p).atZone(java.time.ZoneId.systemDefault()).format(hm))
         step("celebration once, rating card once")
 
+        if (!Alarms.exactAllowed(app)) {
+            instrumentation.runOnMainSync { s.settings = s.settings.copy(notifications = true) }
+            scrollTop(By.text(com.zakaria.noor.ui.exactAlarmText("en"))); shot("exact")
+            instrumentation.runOnMainSync { s.settings = s.settings.copy(notifications = false) }; step("Home warns that the adhan may be late")
+        }
         tab("tab.quran"); text("Al-Baqarah").tap(); text("2:1"); desc(t("quran.autoScroll")).tap()
         waitFor("the page glides by itself", 25_000) { (saved().reading.lastRead?.ayah ?: 1) >= 3 }
         text("5/5"); shot("glide"); desc(t("quran.stopScroll")).tap(); SystemClock.sleep(700)

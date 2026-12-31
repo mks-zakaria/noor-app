@@ -21,8 +21,8 @@ Always launch the release build too: R8 has broken it twice (crash at launch, wi
 
 ## Network
 
-Recitation audio, and map tiles from OpenFreeMap, requested only when the Qibla map is opened.
+Recitation audio (mp3quran.net), the town name (Android's geocoder, position rounded to about 1 km), and map tiles from OpenFreeMap when the Qibla map is opened.
 
-## Not in this version yet
+## Release
 
-Release signing (upload key) and the store listing.
+`./gradlew :app:bundleRelease`, signed with the upload key in `~/keys/noor-android/` (never in this repo). Google Play texts, pictures and form answers are in `store/`.

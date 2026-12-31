@@ -68,6 +68,10 @@ private fun Steps(label: String, value: Int, range: IntRange, set: (Int) -> Unit
     IconButton({ set((value + 1).coerceIn(range)) }) { Icon(Icons.Default.Add, "$label +") }
 }
 
+fun exactAlarmText(lang: String) = when (lang) { "ar" -> "اسمح بالمنبّهات الدقيقة ليصل الأذان في وقته"; "fr" -> "Autorisez les alarmes exactes pour que l'adhan arrive à l'heure"; else -> "Allow exact alarms so the adhan arrives on time" }
+/** Android's own "Alarms & reminders" page for this app. */
+fun openExactAlarms(context: android.content.Context) { if (Build.VERSION.SDK_INT >= 31) context.startActivity(Intent(Android.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))) }
+
 @Composable
 fun SettingsScreen() {
     val app = LocalApp.current; val st = state; val s = st.settings; val context = LocalContext.current; val scope = rememberCoroutineScope(); val c = content
@@ -78,8 +82,8 @@ fun SettingsScreen() {
     var exact by remember { mutableStateOf(Alarms.exactAllowed(context)) }
     LaunchedEffect(Unit) { while (true) { delay(1500); exact = Alarms.exactAllowed(context) } }
 
-    fun openExact() { if (Build.VERSION.SDK_INT >= 31) context.startActivity(Intent(Android.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))) }
-    val exactText = when (st.lang) { "ar" -> "اسمح بالمنبّهات الدقيقة ليصل الأذان في وقته"; "fr" -> "Autorisez les alarmes exactes pour que l'adhan arrive à l'heure"; else -> "Allow exact alarms so the adhan arrives on time" }
+    fun openExact() = openExactAlarms(context)
+    val exactText = exactAlarmText(st.lang)
     // Android 14 and later refuse exact alarms until the user allows them; the adhan would come late.
     if (askExact) AlertDialog({ askExact = false }, { TextButton({ askExact = false; openExact() }) { Text(t("common.continue")) } }, containerColor = C.card,
         dismissButton = { TextButton({ askExact = false }) { Text(t("rate.dismiss")) } }, text = { Text(exactText) })

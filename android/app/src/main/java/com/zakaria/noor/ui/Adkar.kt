@@ -107,6 +107,7 @@ fun ReaderScreen(r: Screen.Reader) {
         items(open, key = { it.id }) { d ->
             DhikrCard(d, left.getValue(d.id), Modifier.animateItem()) {
                 val n = left.getValue(d.id) - 1
+                if (n < 0) return@DhikrCard                          // already finished, its card is fading out
                 left = left + (d.id to n)
                 haptic.performHapticFeedback(if (n == 0) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)
                 if (n == 0) s.reading = s.reading.copy(adkarDone = s.reading.adkarDone + 1)
