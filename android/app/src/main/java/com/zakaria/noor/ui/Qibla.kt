@@ -43,7 +43,9 @@ private fun rememberCompass(place: Place): Compass {
     val sensor = remember { manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) }
     val heading = remember { mutableStateOf<Float?>(null) }
     var weak by remember { mutableStateOf(false) }
-    DisposableEffect(place) {
+    val onScreen = LocalOnScreen.current
+    DisposableEffect(place, onScreen) {
+        if (!onScreen) return@DisposableEffect onDispose {}
         // The sensor gives magnetic north; the Qibla bearing is from true north.
         val declination = GeomagneticField(place.lat.toFloat(), place.lng.toFloat(), 0f, System.currentTimeMillis()).declination
         val listener = object : SensorEventListener {

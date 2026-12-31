@@ -3,6 +3,7 @@ package com.zakaria.noor.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -30,10 +31,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import com.zakaria.noor.data.AdkarCategory
 import com.zakaria.noor.data.Dhikr
 import com.zakaria.noor.data.Guide
@@ -74,16 +80,19 @@ fun Root() {
         CompositionLocalProvider(LocalShare provides { sharing = it }) {
         val saved = rememberSaveableStateHolder()                         // scroll positions of the pages underneath
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        AnimatedContent(nav.stack.size to top, transitionSpec = {
+        val moves = updateTransition(nav.stack.size to top, label = "page")
+        // The tabs stay alive under the pushed pages, so going back is immediate; once covered they are not shown at all.
+        Tabs(nav, shown = top == null || moves.currentState != moves.targetState)
+        moves.AnimatedContent(transitionSpec = {
             val way = (if (targetState.first >= initialState.first) 1 else -1) * (if (rtl) -1 else 1)
-            (slideInHorizontally(tween(220)) { it / 5 * way } + fadeIn(tween(180))) togetherWith (slideOutHorizontally(tween(220)) { -it / 8 * way } + fadeOut(tween(120)))
-        }, label = "page") { (depth, screen) ->
+            (slideInHorizontally(tween(220)) { it / 5 * way } + fadeIn(tween(180))) togetherWith (slideOutHorizontally(tween(220)) { -it / 8 * way } + fadeOut(tween(120))) using null
+        }) { (depth, screen) ->
             val key = "$depth ${screen?.let { it::class.simpleName }}"
             // Pages already left start afresh next time; the ones still underneath keep their place.
             DisposableEffect(key) { onDispose { if (depth > nav.stack.size) saved.removeState(key) } }
             saved.SaveableStateProvider(key) {
                 when (screen) {
-                    null -> Tabs(nav)
+                    null -> Box(Modifier.fillMaxSize())
                     Screen.Settings -> SettingsScreen()
                     Screen.Guides -> GuidesScreen()
                     is Screen.GuidePage -> GuideScreen(screen.guide)
@@ -106,15 +115,29 @@ fun Root() {
     }
 }
 
+/** True while the tab is on screen: a hidden one must not run sensors. */
+val LocalOnScreen = compositionLocalOf { true }
+
 @Composable
-private fun Tabs(nav: Nav) {
+private fun Tabs(nav: Nav, shown: Boolean) {
     val tabs: List<Pair<String, ImageVector>> = listOf(
         "tab.prayer" to Icons.Default.WbTwilight, "tab.qibla" to Icons.Default.Navigation, "tab.quran" to Icons.AutoMirrored.Filled.MenuBook,
         "tab.adkar" to Icons.Default.Favorite, "tab.ibadah" to Icons.Default.Checklist,
     )
-    Box(Modifier.fillMaxSize().background(C.background)) {
-        val saved = rememberSaveableStateHolder()                         // each tab keeps its place
-        key(nav.tab) { saved.SaveableStateProvider(nav.tab) { when (nav.tab) { 0 -> HomeScreen(); 1 -> QiblaScreen(); 2 -> QuranScreen(); 3 -> AdkarScreen(); else -> IbadahScreen() } } }
+    Box(Modifier.fillMaxSize().shownIf(shown).background(C.background)) {
+        // Each tab is built once and then kept, like on iOS: switching only shows it. The others are prepared quietly after the start.
+        val ready = remember { mutableStateListOf(nav.tab) }; val c = content; val focus = LocalFocusManager.current
+        if (nav.tab !in ready) ready.add(nav.tab)
+        LaunchedEffect(Unit) {
+            withContext(Dispatchers.Default) { c.adkar; c.hisn }
+            for (i in tabs.indices) if (i !in ready) { delay(450); if (i !in ready) ready.add(i) }
+        }
+        LaunchedEffect(nav.tab) { focus.clearFocus() }
+        for (i in tabs.indices) if (i in ready) key(i) {
+            CompositionLocalProvider(LocalOnScreen provides (shown && nav.tab == i)) {
+                Box(Modifier.fillMaxSize().shownIf(nav.tab == i)) { when (i) { 0 -> HomeScreen(); 1 -> QiblaScreen(); 2 -> QuranScreen(); 3 -> AdkarScreen(); else -> IbadahScreen() } }
+            }
+        }
         Surface(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 18.dp, vertical = 8.dp).widthIn(max = 480.dp),
             shape = CircleShape, color = C.card, shadowElevation = 12.dp, border = BorderStroke(1.dp, C.border)) {
             Row(Modifier.padding(4.dp)) {
@@ -130,6 +153,9 @@ private fun Tabs(nav: Nav) {
         }
     }
 }
+
+/** Keeps the content measured and ready, but off the screen and out of reach of touches and screen readers. */
+private fun Modifier.shownIf(shown: Boolean) = layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { if (shown) p.place(0, 0) } }
 
 @Composable fun RoundButton(icon: ImageVector, label: String, tint: Color = C.primary, onClick: () -> Unit) =
     Surface(onClick, Modifier.size(42.dp), shape = CircleShape, color = C.card, shadowElevation = 3.dp) { Box(contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(22.dp), tint) } }

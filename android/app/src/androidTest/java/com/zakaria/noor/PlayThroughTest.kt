@@ -60,8 +60,9 @@ class PlayThroughTest {
             refresh()
             if (runCatching(check).getOrDefault(false)) return
             if (SystemClock.elapsedRealtime() >= end) {
-                shot("failure")
-                val seen = device.findObjects(By.textContains("")).mapNotNull { runCatching { it.text }.getOrNull() }.filter { it.isNotBlank() }
+                // Only this app: other apps and notifications on a real phone are private.
+                if (front != null && device.currentPackageName == app.packageName) shot("failure")
+                val seen = device.findObjects(By.pkg(app.packageName).textContains("")).mapNotNull { runCatching { it.text }.getOrNull() }.filter { it.isNotBlank() }
                 throw AssertionError("timed out waiting for: $what. Screen ${front?.javaClass?.simpleName}: $seen")
             }
             SystemClock.sleep(150)
@@ -357,6 +358,8 @@ class PlayThroughTest {
         val w = device.displayWidth / 2; val h = device.displayHeight
         fun scroll(n: Int) = repeat(n) { drag(Point(w, h * 7 / 10), Point(w, h * 3 / 10), 14) }
         measure("home at rest") { SystemClock.sleep(5000) }
+        SystemClock.sleep(3000)
+        for (round in 1..3) for (key in listOf("tab.qibla", "tab.quran", "tab.adkar", "tab.ibadah", "tab.prayer")) measure("$round $key") { tab(key); SystemClock.sleep(300) }
         measure("open adkar") { tab("tab.adkar"); SystemClock.sleep(800) }
         measure("scroll adkar") { scroll(5) }
         measure("open quran") { tab("tab.quran"); SystemClock.sleep(800) }

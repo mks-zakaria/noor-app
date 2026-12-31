@@ -57,8 +57,8 @@ val Prayer.icon: ImageVector
 
 /** Now, ticking once a second while on screen. */
 @Composable fun now(): Instant {
-    var n by remember { mutableStateOf(Instant.now()) }
-    LaunchedEffect(Unit) { while (true) { delay(1000 - System.currentTimeMillis() % 1000); n = Instant.now() } }
+    var n by remember { mutableStateOf(Instant.now()) }; val onScreen = LocalOnScreen.current
+    LaunchedEffect(onScreen) { n = Instant.now(); while (onScreen) { delay(1000 - System.currentTimeMillis() % 1000); n = Instant.now() } }
     return n
 }
 
