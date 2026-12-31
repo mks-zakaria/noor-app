@@ -62,6 +62,17 @@ val Prayer.icon: ImageVector
     return n
 }
 
+/** Now, moving on at each minute and when the app comes back: enough for everything except a countdown. */
+@Composable fun minute(): Instant {
+    var n by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000 - System.currentTimeMillis() % 60_000); n = Instant.now() } }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { n = Instant.now(); onPauseOrDispose {} }
+    return n
+}
+/** The time left until [at]. Alone in its own function, so each second redraws this text and nothing else. */
+@Composable fun Countdown(at: Instant, prefix: String = "", color: androidx.compose.ui.graphics.Color = C.accent, size: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified, weight: FontWeight = FontWeight.SemiBold) =
+    Text(prefix + countdown(Duration.between(now(), at), state.lang), color = color, fontSize = size, fontWeight = weight, style = TextStyle(fontFeatureSettings = "tnum"))
+
 @Composable fun clock(at: Instant): String = clockText(at, state.settings.hour12)
 fun clockText(at: Instant, hour12: Boolean): String = at.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(if (hour12) "h:mm a" else "HH:mm", Locale.ENGLISH))
 
@@ -74,7 +85,7 @@ fun countdown(d: Duration, lang: String): String {
 @Composable
 fun HomeScreen() {
     val nav = LocalNav.current; val s = state; val lang = s.lang; val context = androidx.compose.ui.platform.LocalContext.current
-    val now = now()
+    val now = minute()
     val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
     val config = s.config
     val times = remember(config, today) { config?.let { PrayerService.times(it, today) } }
@@ -93,7 +104,7 @@ fun HomeScreen() {
         }
         if (config != null && times != null) {
             item { NextPrayer(config, now) }
-            // Without this permission the adhan can come late, or not until the phone wakes up. Read again at every tick of [now].
+            // Without this permission the adhan can come late, or not until the phone wakes up. Read again at every change of [now].
             if (s.settings.notifications && now.toEpochMilli() > 0 && !Alarms.exactAllowed(context)) item {
                 Panel(onClick = { openExactAlarms(context) }) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Default.NotificationsActive, null, tint = C.accent); Text(exactAlarmText(lang), Modifier.weight(1f), color = C.text); Chevron()
@@ -145,7 +156,7 @@ private fun NextPrayer(config: PrayerConfig, now: Instant) {
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Title(clock(at))
-            Text("${t("home.in")} ${countdown(Duration.between(now, at), lang)}", color = C.accent, fontWeight = FontWeight.SemiBold, style = TextStyle(fontFeatureSettings = "tnum"))
+            Countdown(at, "${t("home.in")} ")
         }
     }
 }

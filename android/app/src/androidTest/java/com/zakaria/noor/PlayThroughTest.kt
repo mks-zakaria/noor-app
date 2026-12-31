@@ -93,7 +93,12 @@ class PlayThroughTest {
         if (steps > 0) SystemClock.sleep(120)                          // no fling
         send(MotionEvent.ACTION_UP, to.x.toFloat(), to.y.toFloat())
     }
-    private fun UiObject2.tap(hold: Long = 0) = visibleCenter.let { drag(it, it, 0, hold) }
+    /** Pages slide in: touch only what stands still. */
+    private fun UiObject2.tap(hold: Long = 0) {
+        var at = visibleCenter
+        for (i in 1..20) { SystemClock.sleep(40); val now = visibleCenter; if (now == at) break; at = now }
+        drag(at, at, 0, hold)
+    }
 
     /** Scrolls down until it is fully on screen, clear of the bottom bar. */
     private fun scrollTo(by: BySelector): UiObject2 {
@@ -336,6 +341,31 @@ class PlayThroughTest {
     }
     @OptIn(androidx.glance.ExperimentalGlanceApi::class)
     private suspend fun androidx.glance.appwidget.GlanceAppWidget.composeAt(w: Int, h: Int): android.widget.RemoteViews = compose(app, size = androidx.compose.ui.unit.DpSize(w.dp, h.dp))
+
+    /** Measures frame times while opening and scrolling; compare the logged numbers between two versions on the same device. */
+    @Test fun smooth() {
+        watchFront()
+        instrumentation.runOnMainSync { s.settings = Settings(language = "en", theme = "light"); s.place = Place(33.5731, -7.5898, "Casablanca", "MA"); s.usage = Usage(celebrated = LocalDate.now().toString()); s.reading = Reading() }
+        launch(); text(t("home.nextPrayer")); SystemClock.sleep(1500)
+        val thread = android.os.HandlerThread("frames").apply { start() }; val times = java.util.Collections.synchronizedList(mutableListOf<Double>())
+        val listener = android.view.Window.OnFrameMetricsAvailableListener { _, m, _ -> times += m.getMetric(android.view.FrameMetrics.TOTAL_DURATION) / 1e6 }
+        instrumentation.runOnMainSync { front!!.window.addOnFrameMetricsAvailableListener(listener, android.os.Handler(thread.looper)) }
+        fun measure(name: String, body: () -> Unit) {
+            times.clear(); body(); val l = times.toList().sorted()
+            if (l.isEmpty()) step("SMOOTH $name: no frames") else step("SMOOTH %-14s %4d frames, median %.1f ms, 95%% %.1f ms, worst %.0f ms, slow (>25 ms) %d".format(java.util.Locale.ENGLISH, name, l.size, l[l.size / 2], l[(l.size * 95 / 100).coerceAtMost(l.lastIndex)], l.last(), l.count { it > 25 }))
+        }
+        val w = device.displayWidth / 2; val h = device.displayHeight
+        fun scroll(n: Int) = repeat(n) { drag(Point(w, h * 7 / 10), Point(w, h * 3 / 10), 14) }
+        measure("home at rest") { SystemClock.sleep(5000) }
+        measure("open adkar") { tab("tab.adkar"); SystemClock.sleep(800) }
+        measure("scroll adkar") { scroll(5) }
+        measure("open quran") { tab("tab.quran"); SystemClock.sleep(800) }
+        measure("scroll surahs") { scroll(6) }
+        instrumentation.runOnMainSync { s.reading = s.reading.copy(bookmarks = (1..30).map { com.zakaria.noor.data.Bookmark(3, it) }) }
+        tab("tab.prayer"); tab("tab.quran"); repeat(3) { drag(Point(w, h * 3 / 10), Point(w, h * 8 / 10), 5) }; scrollTop(By.text("Al-Baqarah")); measure("open surah") { text("Al-Baqarah").tap(); SystemClock.sleep(1200) }
+        measure("scroll surah") { scroll(12) }
+        back(); step("SMOOTH DONE")
+    }
 
     /** Needs the internet to be off. */
     @Test fun offline() {

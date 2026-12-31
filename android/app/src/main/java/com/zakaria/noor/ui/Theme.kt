@@ -2,6 +2,7 @@ package com.zakaria.noor.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,12 +61,14 @@ fun NoorTheme(isDark: Boolean, body: @Composable () -> Unit) {
     }
 }
 
+private val panelShape = RoundedCornerShape(16.dp)
+
 @Composable
 fun Panel(modifier: Modifier = Modifier, padding: Dp = 16.dp, onClick: (() -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Surface(modifier.fillMaxWidth().clip(shape).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = shape, color = C.card, border = BorderStroke(1.dp, C.border)) {
-        Column(Modifier.padding(padding), content = body)
+    // Every list is made of these: plain modifiers cost less than a Material Surface.
+    Column(modifier.fillMaxWidth().clip(panelShape).background(C.card).border(1.dp, C.border, panelShape)
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(padding)) {
+        CompositionLocalProvider(LocalContentColor provides C.text) { body() }
     }
 }
 

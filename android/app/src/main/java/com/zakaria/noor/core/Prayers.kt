@@ -108,7 +108,17 @@ data class PrayerConfig(
 
 @OptIn(ExperimentalTime::class)
 object PrayerService {
+    // Screens, alarms and widgets ask for the same few days again and again.
+    private val known = object : LinkedHashMap<Pair<PrayerConfig, LocalDate>, DayTimes>(64, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<Pair<PrayerConfig, LocalDate>, DayTimes>) = size > 64
+    }
     fun times(c: PrayerConfig, date: LocalDate): DayTimes? {
+        val key = c to date
+        synchronized(known) { known[key] }?.let { return it }
+        return calculate(c, date)?.also { synchronized(known) { known[key] = it } }
+    }
+
+    private fun calculate(c: PrayerConfig, date: LocalDate): DayTimes? {
         if (c.method == Method.Morocco && HabousTimes.cities.isNotEmpty()) {
             val offset = c.zone.rules.getOffset(date.atTime(12, 0).atZone(c.zone).toInstant()).totalSeconds / 60
             val t = HabousTimes.times(HabousTimes.nearestCity(c.lat, c.lng), c.lat, c.lng, date, offset)

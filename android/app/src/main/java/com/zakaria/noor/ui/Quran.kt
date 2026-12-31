@@ -32,6 +32,7 @@ import com.zakaria.noor.data.Content
 import com.zakaria.noor.data.Surah
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
@@ -52,8 +53,8 @@ fun QuranScreen() {
         delay(250)
         hits = withContext(Dispatchers.Default) { c.search(query, lang) }
     }
-    val q = Content.fold(query.trim())
-    val surahs = c.surahs.filter { q.isEmpty() || q in Content.fold(it.name) || q in Content.fold(it.meaning(lang)) || query.trim() in it.ar || it.n.toString() == q }
+    val q = remember(query) { Content.fold(query.trim()) }
+    val surahs = remember(q, lang) { c.surahs.filter { q.isEmpty() || q in Content.fold(it.name) || q in Content.fold(it.meaning(lang)) || query.trim() in it.ar || it.n.toString() == q } }
     val marks = s.reading.bookmarks
     Page(t("quran.title"), back = false, spacing = 0.dp) {
         item {
@@ -71,7 +72,7 @@ fun QuranScreen() {
         if (query.isEmpty() && juz) {
             item { GroupTitle(t("quran.juzList")) }
             items((1..30).toList()) { j ->
-                val m = c.meta.first { it.juz == j }
+                val m = c.juzStart[j - 1]
                 GroupRow(j == 1, j == 30, { nav.open(Screen.SurahPage(m.surah, m.ayah)) }) {
                     NumberBadge(j, C.accent, C.accentSoft)
                     Column(Modifier.weight(1f)) { Title("${t("quran.juz")} $j"); Small("${c.surahs[m.surah - 1].title(lang)} ${m.surah}:${m.ayah} · ${t("quran.page")} ${m.page}") }
@@ -131,16 +132,19 @@ fun SurahScreen(number: Int, start: Int) {
     LaunchedEffect(texts != null) {
         if (texts == null) return@LaunchedEffect
         if (start > 1) list.scrollToItem(start)                       // item 0 is the header
-        snapshotFlow { maxOf(1, list.firstVisibleItemIndex) }.distinctUntilChanged().collect { s.reading = s.reading.copy(lastRead = Bookmark(number, it)) }
+        fun keep(ayah: Int) { val b = Bookmark(number, ayah); if (s.reading.lastRead != b) s.reading = s.reading.copy(lastRead = b) }
+        // Saved once the page rests or is left, not at every ayah that passes by.
+        try { snapshotFlow { maxOf(1, list.firstVisibleItemIndex) }.distinctUntilChanged().collectLatest { delay(400); keep(it) } }
+        finally { keep(maxOf(1, list.firstVisibleItemIndex)) }
     }
     LaunchedEffect(texts != null) {
         if (texts == null) return@LaunchedEffect
         val pages = withContext(Dispatchers.Default) { c.meta }
         delay(600)                                                    // after the jump to the first ayah
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.distinctUntilChanged().collect { last ->
-            val i = pages.indexOfFirst { it.surah == number && it.ayah == minOf(last, surah.ayahs) }
+            val i = if (last < 1) -1 else c.index(number, minOf(last, surah.ayahs))
             // A page counts once its last ayah has been on screen.
-            if (i >= 0) s.khatmah = s.khatmah.reached(if (i == pages.lastIndex || pages[i + 1].page != pages[i].page) pages[i].page else pages[i].page - 1, java.time.LocalDate.now())
+            if (i >= 0) s.khatmah.reached(if (i == pages.lastIndex || pages[i + 1].page != pages[i].page) pages[i].page else pages[i].page - 1, java.time.LocalDate.now()).let { if (it != s.khatmah) s.khatmah = it }
         }
     }
     // Hands-free reading: the page glides; a finger on it pauses the glide.
@@ -156,6 +160,8 @@ fun SurahScreen(number: Int, start: Int) {
     }
     DisposableEffect(gliding) { view.keepScreenOn = gliding; onDispose { view.keepScreenOn = false } }
     val setScale = { v: Float -> s.settings = s.settings.copy(quranScale = v.coerceIn(0.8f, 1.8f)) }; val scale = s.settings.quranScale
+
+    val marks by remember { derivedStateOf { s.reading.bookmarks } }    // the ayahs redraw for a bookmark, not for the reading position
 
     Box(Modifier.fillMaxSize()) {
         Page(surah.title(lang), list = list, actions = {
@@ -183,7 +189,7 @@ fun SurahScreen(number: Int, start: Int) {
             val pair = texts
             if (pair == null) item { Box(Modifier.fillMaxWidth(), Alignment.Center) { CircularProgressIndicator() } }
             else itemsIndexed(pair.first, key = { i, _ -> i }) { i, ar ->
-                val mark = Bookmark(number, i + 1); val on = mark in s.reading.bookmarks; val meaning = pair.second?.getOrNull(i) ?: ""
+                val mark = Bookmark(number, i + 1); val on = mark in marks; val meaning = pair.second?.getOrNull(i) ?: ""
                 Panel {
                     Arabic(ar, Modifier.fillMaxWidth(), 24f * scale, weight = FontWeight.Medium)
                     if (meaning.isNotEmpty()) Text(meaning, Modifier.padding(top = 8.dp), color = C.secondary, fontSize = 16.sp, lineHeight = 22.sp)

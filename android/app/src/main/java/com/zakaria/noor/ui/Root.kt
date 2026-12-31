@@ -1,6 +1,8 @@
 package com.zakaria.noor.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -11,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -27,7 +30,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.zakaria.noor.data.AdkarCategory
 import com.zakaria.noor.data.Dhikr
@@ -67,21 +72,32 @@ fun Root() {
         LifecycleResumeEffect(Unit) { celebrate = s.opened() ?: celebrate; onPauseOrDispose {} }
         val top = nav.stack.lastOrNull()
         CompositionLocalProvider(LocalShare provides { sharing = it }) {
-        if (top == null) Tabs(nav) else key(nav.stack.size, top) {
-            when (top) {
-                Screen.Settings -> SettingsScreen()
-                Screen.Guides -> GuidesScreen()
-                is Screen.GuidePage -> GuideScreen(top.guide)
-                Screen.Favourites -> FavouritesScreen()
-                Screen.Tasbih -> TasbihScreen()
-                Screen.Qada -> QadaScreen()
-                Screen.Khatmah -> KhatmahScreen()
-                Screen.Ramadan -> RamadanScreen()
-                Screen.Wird -> WirdScreen()
-                is Screen.SurahPage -> SurahScreen(top.number, top.ayah)
-                is Screen.Hisn -> HisnScreen(top.section)
-                is Screen.Reader -> ReaderScreen(top)
-                Screen.QiblaMap -> QiblaMapScreen()
+        val saved = rememberSaveableStateHolder()                         // scroll positions of the pages underneath
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        AnimatedContent(nav.stack.size to top, transitionSpec = {
+            val way = (if (targetState.first >= initialState.first) 1 else -1) * (if (rtl) -1 else 1)
+            (slideInHorizontally(tween(220)) { it / 5 * way } + fadeIn(tween(180))) togetherWith (slideOutHorizontally(tween(220)) { -it / 8 * way } + fadeOut(tween(120)))
+        }, label = "page") { (depth, screen) ->
+            val key = "$depth ${screen?.let { it::class.simpleName }}"
+            // Pages already left start afresh next time; the ones still underneath keep their place.
+            DisposableEffect(key) { onDispose { if (depth > nav.stack.size) saved.removeState(key) } }
+            saved.SaveableStateProvider(key) {
+                when (screen) {
+                    null -> Tabs(nav)
+                    Screen.Settings -> SettingsScreen()
+                    Screen.Guides -> GuidesScreen()
+                    is Screen.GuidePage -> GuideScreen(screen.guide)
+                    Screen.Favourites -> FavouritesScreen()
+                    Screen.Tasbih -> TasbihScreen()
+                    Screen.Qada -> QadaScreen()
+                    Screen.Khatmah -> KhatmahScreen()
+                    Screen.Ramadan -> RamadanScreen()
+                    Screen.Wird -> WirdScreen()
+                    is Screen.SurahPage -> SurahScreen(screen.number, screen.ayah)
+                    is Screen.Hisn -> HisnScreen(screen.section)
+                    is Screen.Reader -> ReaderScreen(screen)
+                    Screen.QiblaMap -> QiblaMapScreen()
+                }
             }
         }
         }
@@ -97,7 +113,8 @@ private fun Tabs(nav: Nav) {
         "tab.adkar" to Icons.Default.Favorite, "tab.ibadah" to Icons.Default.Checklist,
     )
     Box(Modifier.fillMaxSize().background(C.background)) {
-        key(nav.tab) { when (nav.tab) { 0 -> HomeScreen(); 1 -> QiblaScreen(); 2 -> QuranScreen(); 3 -> AdkarScreen(); else -> IbadahScreen() } }
+        val saved = rememberSaveableStateHolder()                         // each tab keeps its place
+        key(nav.tab) { saved.SaveableStateProvider(nav.tab) { when (nav.tab) { 0 -> HomeScreen(); 1 -> QiblaScreen(); 2 -> QuranScreen(); 3 -> AdkarScreen(); else -> IbadahScreen() } } }
         Surface(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 18.dp, vertical = 8.dp).widthIn(max = 480.dp),
             shape = CircleShape, color = C.card, shadowElevation = 12.dp, border = BorderStroke(1.dp, C.border)) {
             Row(Modifier.padding(4.dp)) {

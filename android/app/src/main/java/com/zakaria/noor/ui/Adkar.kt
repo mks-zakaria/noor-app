@@ -42,13 +42,13 @@ fun AdkarScreen() {
     val nav = LocalNav.current; val c = content; val lang = state.lang
     Page(t("adkar.title"), back = false) {
         fun section(title: String, header: ImageVector, vararg rows: Pair<String, ImageVector>) {
-            item { SectionTitle(t(title), header) }
-            for ((key, icon) in rows) item { val it = c.adkar.first { a -> a.key == key }; LinkRow(icon, it.title.get3(lang), it.subtitle.get3(lang), it.items.size, openCategory(it)) }
+            item(contentType = "title") { SectionTitle(t(title), header) }
+            for ((key, icon) in rows) item(contentType = "row") { val it = c.adkar.first { a -> a.key == key }; LinkRow(icon, it.title.get3(lang), it.subtitle.get3(lang), it.items.size, openCategory(it)) }
         }
         section("adkar.daily", Icons.Default.LightMode, "morning" to Icons.Default.WbTwilight, "evening" to Icons.Default.NightsStay)
         section("adkar.quranSunnah", Icons.Default.Book, "quran-dua" to Icons.Default.AutoStories, "sunnah-dua" to Icons.Default.FormatQuote)
         item { SectionTitle(t("adkar.hisn"), Icons.Default.Book); Small(t("adkar.hisnSubtitle"), Modifier.padding(top = 8.dp)) }
-        items(c.hisn) { LinkRow(symbol(it.icon), it.title.get3(lang), it.subtitle.get3(lang), it.chapters.size) { nav.open(Screen.Hisn(it)) } }
+        items(c.hisn, contentType = { "row" }) { LinkRow(symbol(it.icon), it.title.get3(lang), it.subtitle.get3(lang), it.chapters.size) { nav.open(Screen.Hisn(it)) } }
         section("adkar.themed", Icons.Default.AutoAwesome, "rizq" to Icons.Default.VolunteerActivism, "hajah" to Icons.Default.VolunteerActivism, "karb" to Icons.Default.VolunteerActivism)
     }
 }

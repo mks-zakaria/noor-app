@@ -11,4 +11,6 @@ class NoorApp : Application() {
     val state by lazy { AppState(this) }
 
     override fun onCreate() { super.onCreate(); content = Content(assets) }
+    /** Called when a screen opens, not for alarms and widgets. */
+    fun warm() { val lang = state.lang; Thread { content.warm(lang); content.hisn.forEach { com.zakaria.noor.ui.symbol(it.icon) } }.apply { priority = Thread.MIN_PRIORITY + 1 }.start() }
 }

@@ -60,7 +60,7 @@ fun RamadanCard(now: Instant, onHome: Boolean) {
                 val next = Fasting.next(now, c!!, offset)
                 if (next == null) Title(t("ramadan.eidMubarak")) else {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Title(t(if (next.iftar) "ramadan.iftarIn" else "ramadan.suhoorEndsIn")); Title(clock(next.at), color = C.secondary) }
-                    Big(countdown(Duration.between(now, next.at), s.lang))
+                    Countdown(next.at, color = C.primary, size = 28.sp, weight = FontWeight.Bold)
                 }
             }
             shawwal -> Small(t("ramadan.shawwalShort"))
@@ -76,7 +76,7 @@ fun RamadanScreen() {
     val dayOf = r.dayOf(today); val config = s.config
     val table = remember(r, config) { config?.let { k -> (0 until r.days).mapNotNull { i -> r.start.plusDays(i.toLong()).let { d -> PrayerService.times(k, d)?.let { d to it } } } }.orEmpty() }
     Page(t("ramadan.title")) {
-        item { RamadanCard(now(), onHome = false) }
+        item { RamadanCard(minute(), onHome = false) }
         if (Hijri.of(today, offset).isShawwal()) item { Shawwal(r.year - 1) }
         if (dayOf != null) item { Fasts(r, dayOf) }
         item {

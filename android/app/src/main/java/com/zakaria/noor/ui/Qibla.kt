@@ -18,7 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -33,14 +33,15 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** [heading]: degrees clockwise from TRUE north, or null before the first reading. [weak]: needs calibrating. */
-private data class Compass(val available: Boolean, val heading: Float?, val weak: Boolean)
+/** [heading] is read while drawing, so a turning phone redraws the dial and not the page. */
+private class Compass(val available: Boolean, val heading: State<Float?>, val weak: Boolean)
 
 @Composable
 private fun rememberCompass(place: Place): Compass {
     val context = LocalContext.current
     val manager = remember { context.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
     val sensor = remember { manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) }
-    var heading by remember { mutableStateOf<Float?>(null) }
+    val heading = remember { mutableStateOf<Float?>(null) }
     var weak by remember { mutableStateOf(false) }
     DisposableEffect(place) {
         // The sensor gives magnetic north; the Qibla bearing is from true north.
@@ -58,11 +59,14 @@ private fun rememberCompass(place: Place): Compass {
                 SensorManager.remapCoordinateSystem(r, x, y, turned)
                 SensorManager.getOrientation(turned, o)
                 val h = (Math.toDegrees(o[0].toDouble()).toFloat() + declination + 360) % 360
-                if (abs(h - (heading ?: 999f)) > 0.3f) heading = h
+                val old = heading.value
+                if (old == null) { heading.value = h; return }
+                val turn = ((h - old + 540) % 360) - 180                 // the short way round
+                if (abs(turn) > 0.2f) heading.value = (old + turn * 0.25f + 360) % 360
             }
             override fun onAccuracyChanged(s: Sensor?, accuracy: Int) { weak = accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW }
         }
-        sensor?.let { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
+        sensor?.let { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_GAME) }
         onDispose { manager.unregisterListener(listener) }
     }
     return Compass(sensor != null, heading, weak)
@@ -76,13 +80,12 @@ fun QiblaScreen() {
         item {
             val compass = rememberCompass(place)
             val bearing = remember(place) { PrayerService.qibla(place.lat, place.lng) }
-            val heading = compass.heading ?: 0f
-            val angle = ((bearing.toFloat() - heading) % 360 + 360) % 360
+            fun angle() = ((bearing.toFloat() - (compass.heading.value ?: 0f)) % 360 + 360) % 360
             // Never say "aligned" on a compass that is known to be off.
-            val aligned = compass.heading != null && !compass.weak && (angle < 5 || angle > 355)
+            val aligned by remember(compass.weak, bearing) { derivedStateOf { compass.heading.value != null && !compass.weak && angle().let { it < 5 || it > 355 } } }
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
                 Small(t("qibla.instruction"), align = TextAlign.Center)
-                Dial(heading, angle, aligned)
+                Dial({ compass.heading.value ?: 0f }, ::angle, aligned)
                 Title("${bearing.roundToInt()}° ${t("qibla.fromNorth")}")
                 if (compass.available) Text(t(if (aligned) "qibla.aligned" else "qibla.turn"), color = if (aligned) C.primary else C.secondary, textAlign = TextAlign.Center)
                 else Small(t("qibla.noCompass"), color = C.danger)
@@ -100,20 +103,20 @@ fun QiblaScreen() {
 }
 
 @Composable
-private fun Dial(heading: Float, angle: Float, aligned: Boolean) {
+private fun Dial(heading: () -> Float, angle: () -> Float, aligned: Boolean) {
     val card = C.card; val line = C.border; val tick = C.secondary
     Box(Modifier.size(290.dp), Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             drawCircle(card); drawCircle(line, style = Stroke(2.dp.toPx()))
-            for (i in 0 until 12) rotate(i * 30f - heading) {
+            for (i in 0 until 12) rotate(i * 30f - heading()) {
                 val len = if (i % 3 == 0) 16.dp.toPx() else 8.dp.toPx()
                 drawLine(tick, Offset(center.x, 8.dp.toPx()), Offset(center.x, 8.dp.toPx() + len), 2.dp.toPx())
             }
         }
-        Box(Modifier.fillMaxSize().rotate(-heading), Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = -heading() }, Alignment.TopCenter) {
             Text("N", Modifier.padding(top = 28.dp), color = C.secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
-        Column(Modifier.fillMaxSize().rotate(angle).padding(top = 50.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().graphicsLayer { rotationZ = angle() }.padding(top = 50.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Default.Navigation, null, Modifier.size(64.dp), if (aligned) C.primary else C.accent)
             Text("🕋", fontSize = 26.sp)
         }

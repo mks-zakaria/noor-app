@@ -58,7 +58,13 @@ class Content(private val assets: AssetManager) {
         json.decodeFromString<List<List<Int>>>(read("quran-meta.json")).map { AyahMeta(it[0], it[1], it[2], it[3]) }
     }
     private val surahStart by lazy { surahs.runningFold(0) { n, s -> n + s.ayahs } }
-    fun page(surah: Int, ayah: Int) = meta[surahStart[surah - 1] + ayah - 1].page
+    /** Place of an ayah in [meta]. */
+    fun index(surah: Int, ayah: Int) = surahStart[surah - 1] + ayah - 1
+    fun page(surah: Int, ayah: Int) = meta[index(surah, ayah)].page
+    /** First ayah of each juz. */
+    val juzStart by lazy { (1..30).map { j -> meta.first { it.juz == j } } }
+    /** Reads the larger files ahead, in the background, so that no screen has to wait for them. */
+    fun warm(lang: String) { adkar; hisn; ramadanDuas; guides; meta; juzStart; dhikr(""); quran("ar"); if (lang != "ar") quran(lang) }
     private val plainArabic by lazy { quran("ar").map { s -> s.map(::plain) } }
 
     /** Arabic queries ignore vowels and hamza spelling; others search the translation, ignoring case and accents. */
